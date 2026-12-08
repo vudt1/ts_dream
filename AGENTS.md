@@ -25,7 +25,7 @@
 - Chi tiết quy chuẩn kiểm thử xem [`CODING_STANDARDS.md`](CODING_STANDARDS.md) §3; chốt chặn cơ học tại [`tests/architecture_guardrails_test.rs`](tests/architecture_guardrails_test.rs).
 - Các test suite chuẩn (thêm test mới vào submodule dưới `tests/<domain>/`, không tạo `*_test.rs` lẻ ở `tests/`):
   `architecture_guardrails_test`, `battle_test`, `compound_test`, `data_loaders_test`, `db_test`, `economy_inventory_test`, `eve_quest_test`, `events_arena_test`, `server_network_test`, `server_stop_test`, `skill_job_system_test`.
-- Khi phát triển: `cargo test --test <domain>_test`; trước handoff: `cargo test --all-targets --no-fail-fast`.
+- Mặc định chỉ chạy đúng suite liên quan (`cargo test --test <domain>_test`); chỉ chạy `cargo test --all-targets --no-fail-fast` khi user yêu cầu cụ thể hoặc thay đổi logic nghiệp vụ có ảnh hưởng sang các module/suite khác.
 
 ## Tool Execution Constraints
 
