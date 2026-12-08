@@ -168,7 +168,7 @@ async fn handle_drop(
         return;
     };
     let item = conn.session.homdo[pos].clone();
-    if item.id == 0 || item.count == 0 || u16::from(item.count) < count {
+    if item.id == 0 || item.count == 0 || count == 0 || u16::from(item.count) < count {
         return; // need count2 >= requested && count2 > 0
     }
     let map_id = conn.session.map_id;
@@ -192,7 +192,8 @@ async fn handle_drop(
     } else {
         conn.session.homdo.remove(pos);
     }
-    // Self acks 1703 (drop at x,y) + 1709 (slot, remaining);
+    registry_update_if_online(&conn.session);
+    // Self acks 1703 (drop at x,y) + 1709 (slot, deducted) + 1705 (dump_homdo);
     // map peers see the 1703-only variant.
     out.send(format!(
         "F44409001703{}{}{}01",
@@ -200,7 +201,11 @@ async fn handle_drop(
         encoder::le16(x),
         encoder::le16(y)
     ));
-    out.send(format!("F44404001709{:02X}{:02X}", hdslot, rem));
+    out.send(crate::server::inventory::item_count_changed_frame(
+        hdslot,
+        dropped.count,
+    ));
+    out.send(conn.session.dump_homdo());
     if let Some(hub) = hub {
         let frame = format!(
             "F44408001703{}{}{}",

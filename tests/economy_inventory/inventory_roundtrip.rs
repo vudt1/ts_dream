@@ -653,3 +653,157 @@ async fn test_sort_homdo_merges_and_sorts() {
     assert_eq!(reloaded.tientrang[0].id, 30001);
     assert_eq!(reloaded.tientrang[0].count, 12);
 }
+
+#[tokio::test]
+async fn test_drop_item_emits_deduction_1709_and_homdo_dump() {
+    let pool = setup_test_db().await;
+    let repos = SqliteRepositories::new(pool.clone());
+
+    let acc_id = ts_dream::db::accounts::create(&pool, "drop_user", "pass123")
+        .await
+        .expect("create account");
+
+    let seed = CharacterSeed {
+        level: 1,
+        sex: 0,
+        hair: 1,
+        element: 1,
+        map_id: 64801,
+        map_x: 395,
+        map_y: 414,
+    };
+    repos
+        .characters()
+        .create(acc_id, b"DropHero", &seed)
+        .await
+        .expect("create character");
+
+    let session = Session {
+        id: acc_id as u32,
+        db_character_id: acc_id,
+        name: b"DropHero".to_vec(),
+        level: 30,
+        map_id: 64801,
+        map_x: 395,
+        map_y: 414,
+        homdo: vec![sample_item(2, 20001, 5), sample_item(5, 26004, 1)],
+        ..Default::default()
+    };
+    repos.sessions().save(&session).await.expect("save session");
+
+    let mut conn = Conn::new();
+    conn.session = session;
+    let data = ts_dream::data::loader::GameData::default();
+    let service = ts_dream::battle::service::BattleService::new(std::sync::Arc::new(data.clone()));
+    let env = ServerEnv {
+        pool: Some(&pool),
+        repos: Some(&repos),
+        hub: None,
+        sender: None,
+    };
+
+    // 1. Full drop: slot 5, count 1
+    let mut out_full = HandleOutcome::default();
+    let decoded_full = [0xF4, 0x44, 0x04, 0x00, 0x17, 0x03, 0x05, 0x01];
+    let mut ctx_full = OpcodeCtx {
+        conn: &mut conn,
+        out: &mut out_full,
+        env,
+        data: &data,
+        service: &service,
+        decoded: &decoded_full,
+        opcode: 0x17,
+        sub: 3,
+        payload: &[5, 1],
+    };
+    handle_inventory(&mut ctx_full).await;
+
+    assert_eq!(out_full.outgoing.len(), 3, "full drop must emit 1703, 1709, and 1705");
+    assert!(
+        out_full.outgoing[0].starts_with("F44409001703"),
+        "expected 1703 ground spawn, got {}",
+        out_full.outgoing[0].frame
+    );
+    assert_eq!(
+        out_full.outgoing[1].frame, "F444040017090501",
+        "1709 must carry deducted count 01 (not remaining 00)"
+    );
+    assert_eq!(
+        out_full.outgoing[2].frame,
+        conn.session.dump_homdo(),
+        "must emit 1705 homdo dump"
+    );
+    assert!(
+        conn.session.homdo.iter().all(|i| i.slot != 5),
+        "slot 5 must be removed from session.homdo"
+    );
+
+    let mut reloaded_after_full = Session {
+        id: acc_id as u32,
+        ..Default::default()
+    };
+    repos
+        .sessions()
+        .load(acc_id, &mut reloaded_after_full)
+        .await
+        .expect("reload after full drop");
+    assert!(
+        reloaded_after_full.homdo.iter().all(|i| i.slot != 5),
+        "slot 5 must be cleared in DB"
+    );
+
+    // 2. Partial drop: slot 2 (count 5), drop 2 -> 3 remaining
+    let mut out_partial = HandleOutcome::default();
+    let decoded_partial = [0xF4, 0x44, 0x04, 0x00, 0x17, 0x03, 0x02, 0x02];
+    let mut ctx_partial = OpcodeCtx {
+        conn: &mut conn,
+        out: &mut out_partial,
+        env,
+        data: &data,
+        service: &service,
+        decoded: &decoded_partial,
+        opcode: 0x17,
+        sub: 3,
+        payload: &[2, 2],
+    };
+    handle_inventory(&mut ctx_partial).await;
+
+    assert_eq!(out_partial.outgoing.len(), 3, "partial drop must emit 1703, 1709, and 1705");
+    assert!(
+        out_partial.outgoing[0].starts_with("F44409001703"),
+        "expected 1703 ground spawn, got {}",
+        out_partial.outgoing[0].frame
+    );
+    assert_eq!(
+        out_partial.outgoing[1].frame, "F444040017090202",
+        "1709 must carry deducted count 02 (not remaining 03)"
+    );
+    assert_eq!(
+        out_partial.outgoing[2].frame,
+        conn.session.dump_homdo(),
+        "must emit 1705 homdo dump"
+    );
+    let slot2 = conn
+        .session
+        .homdo
+        .iter()
+        .find(|i| i.slot == 2)
+        .expect("slot 2 must remain");
+    assert_eq!(slot2.count, 3, "slot 2 must have 3 remaining in session");
+
+    let mut reloaded_after_partial = Session {
+        id: acc_id as u32,
+        ..Default::default()
+    };
+    repos
+        .sessions()
+        .load(acc_id, &mut reloaded_after_partial)
+        .await
+        .expect("reload after partial drop");
+    let db_slot2 = reloaded_after_partial
+        .homdo
+        .iter()
+        .find(|i| i.slot == 2)
+        .expect("slot 2 must remain in DB");
+    assert_eq!(db_slot2.count, 3, "slot 2 must have 3 remaining in DB");
+}
