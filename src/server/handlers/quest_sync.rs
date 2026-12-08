@@ -24,6 +24,9 @@ pub const QUEST_SLOT_MAX: u8 = 200;
 /// Valid `quest_dont` bit_id range (`Mark.dat.position` in `1..=2400`, 300 bytes * 8 bits).
 pub const QUEST_DONT_MARK_MIN: u16 = 1;
 pub const QUEST_DONT_MARK_MAX: u16 = 2400;
+/// `Mark.Dat` Quest `12206` (`0x2FAE`, "Bảo Hộp Thương Thành"): checked by `aLogin.exe`
+/// `Form_GS` (`0x005236A5`) to suppress the `"Hòm đồ không đủ chỗ chứa!"` toast.
+pub const QUEST_DONT_MALL_BOX_BIT: u16 = 1328;
 
 /// Reject any `C→S 0x18` packet (including `0x18 01/02` from debug `TMissionForm`)
 /// unconditionally for all accounts including GM.

@@ -276,5 +276,6 @@ pub fn apply_to_session(session: &mut Session, data: &CreateCharData) {
         loai: 2,
         ..Default::default()
     });
+    session.quest_dont.insert(crate::server::handlers::quest_sync::QUEST_DONT_MALL_BOX_BIT);
     session.recompute_stats();
 }

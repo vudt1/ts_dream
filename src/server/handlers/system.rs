@@ -12,6 +12,21 @@ pub fn shop_points_frame(points: u32) -> String {
     format!("F44406004202{}", encoder::le32(points.min(POINT_CAP)))
 }
 
+pub const MALL_TAB_MAX: u8 = 18;
+pub const MALL_SUBTAB_MAX: u8 = 9;
+pub const MALL_PAGE_MAX: u8 = 10;
+pub const MALL_DEFAULT_STOCK: u8 = 0xFF;
+
+/// Op 0x42 Sub 0x01 stock-page frame: `F4440F004201<tab:1B><subtab:1B><page:1B><stocks:10B>`.
+pub fn shop_stock_page_frame(tab: u8, subtab: u8, page: u8, stocks: [u8; 10]) -> String {
+    let mut frame = format!("F4440F004201{tab:02X}{subtab:02X}{page:02X}");
+    for stock in stocks {
+        use std::fmt::Write;
+        let _ = write!(frame, "{stock:02X}");
+    }
+    frame
+}
+
 /// Handle Opcode 0x00 (OP_SYSTEM_ALERT) from the client — the liveness ACK
 /// `F444010000`. The client sends it to signal it is still alive; the server
 /// refreshes `last_seen` and sends no response.
@@ -164,8 +179,25 @@ pub async fn handle_gm_shop(ctx: &mut OpcodeCtx<'_>) {
                 conn.session.shop_point,
             ));
         }
-        // Sub 2: no-op (§2.3.29).
-        2 => {}
+        // Sub 2: Query Item Mall stock page (`42 02 <tab> <subtab> <page>` -> `42 01 ...`).
+        2 => {
+            if payload.len() < 3 {
+                return;
+            }
+            let (tab, subtab, page) = (payload[0], payload[1], payload[2]);
+            if !(1..=MALL_TAB_MAX).contains(&tab)
+                || !(1..=MALL_SUBTAB_MAX).contains(&subtab)
+                || !(1..=MALL_PAGE_MAX).contains(&page)
+            {
+                return;
+            }
+            out.send(shop_stock_page_frame(
+                tab,
+                subtab,
+                page,
+                [MALL_DEFAULT_STOCK; 10],
+            ));
+        }
         // Sub 3: Query Item Mall points
         3 => {
             out.send(shop_points_frame(conn.session.shop_point));

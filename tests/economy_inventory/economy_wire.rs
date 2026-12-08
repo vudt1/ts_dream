@@ -2914,6 +2914,100 @@ async fn test_item_mall_0x42_normal_player_and_validation() {
 }
 
 #[tokio::test]
+async fn test_item_mall_0x42_sub2_stock_page_query_and_validation() {
+    use ts_dream::server::handlers::system::{handle_gm_shop, shop_stock_page_frame};
+
+    let data = GameData::default();
+    let service = BattleService::default();
+    let env = ServerEnv {
+        pool: None,
+        repos: None,
+        hub: None,
+        sender: None,
+    };
+
+    let mut conn = create_test_conn(300000, 300000);
+    conn.session.authed = true;
+    conn.session.logined = true;
+
+    // 1. Valid query (tab=12, subtab=1, page=1) -> 15-byte 42 01 with 10x 0xFF stock
+    let mut out_ok = HandleOutcome::default();
+    let valid_payload = [0x0C, 0x01, 0x01];
+    {
+        let mut ctx = OpcodeCtx {
+            conn: &mut conn,
+            data: &data,
+            service: &service,
+            out: &mut out_ok,
+            opcode: 0x42,
+            sub: 2,
+            payload: &valid_payload,
+            decoded: &[],
+            env,
+        };
+        handle_gm_shop(&mut ctx).await;
+    }
+    assert_eq!(out_ok.outgoing.len(), 1);
+    assert_eq!(
+        out_ok.outgoing[0].frame,
+        "F4440F0042010C0101FFFFFFFFFFFFFFFFFFFF"
+    );
+    assert_eq!(
+        out_ok.outgoing[0].frame,
+        shop_stock_page_frame(0x0C, 0x01, 0x01, [0xFF; 10])
+    );
+
+    // 2. Truncated or out-of-range coordinates -> fail-closed (no frame)
+    for bad_payload in [
+        &[][..],
+        &[0x0C, 0x01][..],
+        &[0x00, 0x01, 0x01][..],
+        &[0x13, 0x01, 0x01][..],
+        &[0x0C, 0x00, 0x01][..],
+        &[0x0C, 0x0A, 0x01][..],
+        &[0x0C, 0x01, 0x00][..],
+        &[0x0C, 0x01, 0x0B][..],
+    ] {
+        let mut out_bad = HandleOutcome::default();
+        let mut ctx = OpcodeCtx {
+            conn: &mut conn,
+            data: &data,
+            service: &service,
+            out: &mut out_bad,
+            opcode: 0x42,
+            sub: 2,
+            payload: bad_payload,
+            decoded: &[],
+            env,
+        };
+        handle_gm_shop(&mut ctx).await;
+        assert!(
+            out_bad.outgoing.is_empty(),
+            "expected no frame for payload {bad_payload:02X?}"
+        );
+    }
+
+    // 3. Unauthenticated session -> no frame
+    conn.session.logined = false;
+    let mut out_unauth = HandleOutcome::default();
+    {
+        let mut ctx = OpcodeCtx {
+            conn: &mut conn,
+            data: &data,
+            service: &service,
+            out: &mut out_unauth,
+            opcode: 0x42,
+            sub: 2,
+            payload: &valid_payload,
+            decoded: &[],
+            env,
+        };
+        handle_gm_shop(&mut ctx).await;
+    }
+    assert!(out_unauth.outgoing.is_empty());
+}
+
+#[tokio::test]
 async fn test_npc_shop_buy_0based_index_maps_to_1based_surface_sentence() {
     use std::collections::HashMap;
     use std::sync::Arc;

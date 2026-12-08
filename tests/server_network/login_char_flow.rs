@@ -227,12 +227,16 @@ async fn test_character_creation_and_enter_game_flow() {
     };
     handle_enter_game(&mut ctx).await;
 
-    // Must emit full Logined1 sequence (20 frames for petless session, including 1D 04 bank gold sync, 10-byte 1A 04, and 23 04 shop-point banner)
+    // Must emit full Logined1 sequence (21 frames for petless session, including 1D 04 bank gold sync, 10-byte 1A 04, 23 04 shop-point banner, and 18 07 quest_dont bit 1328)
     assert!(conn.session.logined, "Session must be marked as logined");
     assert_eq!(
         out.outgoing.len(),
-        20,
-        "Logined1 sequence without pets must contain exactly 20 frames"
+        21,
+        "Logined1 sequence without pets must contain exactly 21 frames"
+    );
+    assert!(
+        out.outgoing.iter().any(|f| f.frame == "F44405001807A60080"),
+        "Logined1 sequence must contain default 18 07 quest_dont bit 1328 frame"
     );
     assert!(
         out.outgoing.iter().any(|f| f.frame == "F44406001D0400000000"),

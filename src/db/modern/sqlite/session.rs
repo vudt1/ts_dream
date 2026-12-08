@@ -672,6 +672,15 @@ impl SqliteSessionRepository<'_> {
                     .await?;
             }
         }
+        let mut marks: Vec<u16> = session.quest_dont.iter().copied().collect();
+        marks.sort_unstable();
+        for mark in marks {
+            sqlx::query("INSERT OR IGNORE INTO character_quest_dont (playerid, mark) VALUES (?, ?)")
+                .bind(account_id)
+                .bind(i64::from(mark))
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         session.db_character_id = account_id;
         Ok(())

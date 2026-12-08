@@ -73,3 +73,53 @@ async fn color_roundtrip_create_load_save_and_update_text() {
     assert_eq!(normalize_color_hex("zzzzzzzzzzzzzzzz"), DEFAULT_COLOR_HEX);
     assert_eq!(normalize_color_hex("0123456789abcdef"), "0123456789ABCDEF");
 }
+
+#[tokio::test]
+async fn create_and_seed_persists_default_mall_quest_dont_bit_1328() {
+    use ts_dream::server::handlers::character::{apply_to_session, CreateCharData};
+    use ts_dream::server::handlers::quest_sync::QUEST_DONT_MALL_BOX_BIT;
+
+    let pool = setup_test_db().await;
+    let repos = SqliteRepositories::new(pool.clone());
+    let acc = ts_dream::db::accounts::create(&pool, "pass1111", "pass2222")
+        .await
+        .expect("create account");
+
+    let mut session = Session::new();
+    session.id = acc as u32;
+    let data = CreateCharData {
+        sex: 1,
+        hair: 1,
+        thuoctinh: 1,
+        color_hex: DEFAULT_COLOR_HEX.to_string(),
+        int1: 1,
+        atk: 1,
+        def: 1,
+        hpx: 1,
+        spx: 1,
+        agi: 1,
+        pass1: Vec::new(),
+        pass2: Vec::new(),
+    };
+    apply_to_session(&mut session, &data);
+    assert!(session.quest_dont.contains(&QUEST_DONT_MALL_BOX_BIT));
+
+    let seed = CharacterSeed {
+        level: 1,
+        sex: 1,
+        hair: 1,
+        element: 1,
+        map_id: 10817,
+        map_x: 442,
+        map_y: 758,
+    };
+    repos
+        .sessions()
+        .create_and_seed(acc, b"MallSeed", &seed, &mut session, b"", b"")
+        .await
+        .expect("create_and_seed");
+
+    let mut loaded = Session::new();
+    assert!(repos.sessions().load(acc, &mut loaded).await.unwrap());
+    assert!(loaded.quest_dont.contains(&1328));
+}

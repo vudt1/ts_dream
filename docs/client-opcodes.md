@@ -23,7 +23,7 @@ Tài liệu tra cứu nhanh ánh xạ các Opcode giữa Client Delphi và Serve
 | `0x1D` | `25` | `0x00791F76` | `FUN_00791f76` | Ngân hàng Vàng (`1D 04` sync, `1D 07` mở khóa Nộp, `1D 08` mở khóa Rút) |
 | `0x1E` | `26` | `0x007921A6` | `FUN_007921a6` | Các container Kho: Tiền Trang (`tientrang`), Kho Nhà Trọ, Kho Phụ |
 | `0x23` | `31` | `0x00792BAD` | `FUN_00792bad` | Hệ số phòng trọ (`23 04 <A> <B>`), banner chào hỏi |
-| `0x42` | — | `0x00522AB8` | `FUN_00522ab8` | `OP_ITEM_MALL`: Mua đồ Mall (`42 01`), Đồng bộ điểm Mall (`42 02 <u32 LE>` ghi `player+0x146C`), Truy vấn điểm (`42 03`), Lỗi thiếu điểm (`42 0E 02`) |
+| `0x42` | — | `0x00522AB8` | `FUN_00522ab8` | `OP_ITEM_MALL`: Mua đồ Mall (`42 01`), Truy vấn tồn kho trang Mall (`C→S 42 02 <tab:u8><subtab:u8><page:u8>` → `S→C 42 01 <tab:u8><subtab:u8><page:u8><stock:10B>`), Đồng bộ điểm Mall (`42 02 <u32 LE>` ghi `player+0x146C`), Truy vấn điểm (`42 03`), Lỗi thiếu điểm (`42 0E 02`) |
 
 ---
 
